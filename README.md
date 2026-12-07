@@ -1,10 +1,15 @@
-# Chess Analyser for Mac
+# chesscoach-mac
+
+Chess Analyser is a native macOS app built with Swift and SwiftUI.
+The repository also includes the Python edition from [chesscoach](https://github.com/amryounis/chesscoach).
+
+[Swift source](native/Sources) · [GPL-3.0-or-later license](LICENSE)
 
 Review your chess games on your Mac. Stockfish 19 finds mistakes and calculates
 the best replies. The app shows why a move lost material or allowed mate, and
 lets you replay the move you played and the line Stockfish preferred.
 
-**[Download Chess Analyser for Apple Silicon](https://github.com/cheungccm/chesscoach/releases/download/swift-v0.1.0/Chess-Analyser-macOS-arm64.zip)**
+**[Download Chess Analyser for Apple Silicon](https://github.com/cheungccm/chesscoach-mac/releases/download/swift-v0.1.0/Chess-Analyser-macOS-arm64.zip)**
 
 Requires an M-series Mac with macOS 14 or later. Unzip the file and open
 **Chess Analyser**. Stockfish is included. The app has an ad hoc signature.
@@ -51,7 +56,6 @@ the engine, its corresponding source, and the license files. To run from
 source, use `swift run --package-path native ChessAnalyser`. Set
 `CHESS_TEST_LICHESS=1` or `CHESS_TEST_OLLAMA=1` to enable the live tests.
 
-This is a fork of [chesscoach](https://github.com/amryounis/chesscoach).
 The native app uses [Stockfish](https://github.com/official-stockfish/Stockfish),
 [ChessKit](https://github.com/chesskit-app/chesskit-swift), and the
 [Lichess game export API](https://lichess.org/api#tag/Games/operation/apiGamesUser).
