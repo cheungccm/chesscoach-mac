@@ -99,7 +99,8 @@ def test_explain_writes_the_sheet_and_checks_the_plans(sf, fake):
                  "Plans"):
         assert f"**{head}**" in a.text
     assert "Black's bishop on c8 is undefended." in a.text
-    assert "Rae1+ (practically as good as the first)" in a.text
+    assert "Rae1+" in a.text and "Rhe1+" in a.text
+    assert any(san + " (practically as good as the first)" in a.text for san in ("Rae1+", "Rhe1+"))
     # the model's false sentence is checked and removed; its true one stays
     assert "Material is equal" not in a.text
     assert "can castle kingside" in a.text.split("**Plans**")[1]

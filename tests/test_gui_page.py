@@ -42,7 +42,7 @@ def browser():
             asyncio.set_child_watcher(asyncio.ThreadedChildWatcher())
     with sync_api.sync_playwright() as pw:
         try:
-            b = pw.chromium.launch()
+            b = pw.chromium.launch(channel="chrome") if sys.platform == "darwin" else pw.chromium.launch()
         except Exception as e:
             pytest.skip(f"Chromium not available: {e}")
         yield b
@@ -1054,3 +1054,38 @@ def test_set_up_a_position(page):
     page.wait_for_function("document.querySelector('#game-title').textContent === 'Set-up position'")
     assert not page.is_visible("#setup-pos")
     assert page.errors == []
+
+
+def test_repertoire_on_board_and_keyboard(page):
+    page.click("#tab-openings")
+    page.click("#recall-toggle")
+    page.wait_for_selector("#recall-form:visible")
+    page.click("#recall-reveal")
+    page.wait_for_selector("#recall-next:visible")
+    assert "Saved moves" in page.inner_text("#recall-status")
+    page.click("#recall-next")
+    page.wait_for_selector("#recall-form:visible")
+    page.fill("#recall-move", "not a move")
+    page.press("#recall-move", "Enter")
+    page.wait_for_selector("#toast:has-text('legal move')")
+    page.select_option("#recall-side", "black")
+    page.wait_for_selector("#board.orientation-black, #board .orientation-black")
+    page.click("#recall-toggle")
+    assert page.is_visible("#lib-explorer") and page.errors == []
+
+
+def test_full_lichess_export_from_dialog(page, monkeypatch, tmp_path):
+    import io
+    from chesscoach import online_games
+    pgn = b'[Site "https://lichess.org/example1"]\n\n1. d4 d5 1/2-1/2\n'
+    response = io.BytesIO(pgn)
+    response.headers = {"Content-Length": str(len(pgn))}
+    monkeypatch.setattr(online_games.urllib.request, "urlopen", lambda req, timeout: response)
+    target = tmp_path / "export.pgn"
+    page.api._window.path = target
+    page.click("#tab-games")
+    page.click("#lib-import")
+    page.fill("#import-user", "Example")
+    page.click("#import-export")
+    page.wait_for_selector("#export-status:has-text('Saved to')")
+    assert target.read_bytes() == pgn

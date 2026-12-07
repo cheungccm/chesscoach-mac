@@ -24,7 +24,7 @@ classifiers = [
     "Topic :: Games/Entertainment :: Board Games",
 ]
 dependencies = [
-    "chess>=1.10",
+    "chess>=1.10,<2",
     "ollama>=0.4",
     "tomli>=2.0; python_version < '3.11'",
 ]

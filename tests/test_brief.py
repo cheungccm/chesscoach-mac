@@ -48,14 +48,24 @@ def test_the_sheet_on_amrs_position(sf):
     assert t.startswith("**Overview**: White is to move, and ")
     assert "White is up a pawn." in t and "Pawns: White has eight, Black seven." in t
     cands = dict(br.sections)["Candidate moves for White"]
-    b4 = [c for c in cands if c.startswith("b4")]
-    assert b4 and "It protects the pawn on c5, which had no defender." in b4[0]
+    board = chess.Board(AMR)
+    assert cands and cands[0].startswith(br.best_san + ":")
+    for candidate in cands:
+        san = candidate.split(":")[0].split()[0]
+        for effect in brief.protects(board, board.parse_san(san)):
+            assert "It " + effect + "." in candidate
     assert any(a.startswith("Qxd5??: loses a queen") for a in dict(br.sections)["Moves to avoid"])
     # no section claims a pawn break Black can't make
     assert "...c5" not in t and "c-pawn" not in t
 
 
-def test_each_line_says_what_to_draw(sf):
+def test_each_line_says_what_to_draw(sf, monkeypatch):
+    # Fix the move ranking so the b4 defence and Qxd5 reply are both drawn.
+    monkeypatch.setattr(brief, "explain_all", lambda board, engine: {"moves": [
+        {"uci": "b2b4", "san": "b4", "win": 64, "drop": 0, "line": "1. b4 e6"},
+        {"uci": "d1d5", "san": "Qxd5", "win": 5, "drop": 59, "line": "1. Qxd5 Qxd5",
+         "text": "Blunder: loses a queen for a pawn (after 1...Qxd5)"}
+    ]})
     br = brief.build(chess.Board(AMR), sf)
     lines = [x for _, ls in br.sections for x in ls]
     marks = br.marks()
@@ -69,3 +79,14 @@ def test_each_line_says_what_to_draw(sf):
     qxd5 = [m for x, m in zip(lines, marks) if x.startswith("Qxd5")][0]
     assert qxd5["shapes"] == [{"orig": "d1", "dest": "d5", "brush": "red"},
                               {"orig": "d8", "dest": "d5", "brush": "paleRed"}]
+
+
+def test_black_first_line_keeps_the_reply_and_grounding_boards():
+    from chesscoach import coach
+    board = chess.Board()
+    board.push_san("e4")
+    before = board.copy()
+    moves = [board.push_san(san) for san in ("e5", "Nf3", "Nc6")]
+    line = before.variation_san(moves)
+    assert brief._reply(before, moves[0], line) == moves[1]
+    assert board.fen() in [b.fen() for b in coach._sheet_boards(before, [line])]

@@ -81,7 +81,7 @@ def make_drill(mv, game: str, game_name: str = "") -> Optional[dict]:
             "explanation": _get(mv, "explanation") or explanation_of(mv),
             "themes": [t.get("tag", "") for t in (_get(mv, "themes") or [])
                        if isinstance(t, dict)],
-            "difficulty": _level(mv)}
+            "tactics": _get(mv, "tactics") or {}, "difficulty": _level(mv)}
 
 
 def _level(mv) -> str:
@@ -116,6 +116,34 @@ def drills_from_history(records: list) -> list:
     from .history import game_name
     return [d for r in records for m in r["moves"]
             if (d := make_drill(m, r["id"], game_name(r)))]
+
+
+def recommended(records: list) -> tuple:
+    """Choose the most frequent tactical problem across distinct recent games."""
+    from .motifs import MOTIFS
+    recent = records[-20:]
+    drills = drills_from_history(recent)
+    groups = {}
+    for drill in drills:
+        for kind, motifs in drill["tactics"].items():
+            for motif in motifs:
+                if motif in MOTIFS and kind in ("allowed", "missed"):
+                    groups.setdefault((kind, motif), []).append(drill)
+    if groups:
+        def game_count(key):
+            return len({d["game"] for d in groups[key]})
+        key = max(groups, key=game_count)
+        count = game_count(key)
+        if count >= 2:
+            kind, motif = key
+            text = (f"You {kind} {MOTIFS[motif]} in {count} of your last {len(recent)} games. "
+                    "Replay these positions and find a better move.")
+            return groups[key], text
+    for label in ("Blunder", "Mistake", "Inaccuracy"):
+        focus = [d for d in drills if d["label"] == label]
+        if focus:
+            return focus, "Start with these positions. Find a move that keeps your chances."
+    return [], ""
 
 
 # --- attempts ---------------------------------------------------------------
@@ -219,6 +247,8 @@ def judge(drill: dict, answer_uci: Optional[str], engine=None) -> dict:
     winning chances), "revealed".
     """
     board = chess.Board(drill["fen"])
+    if not board.is_valid():
+        raise ValueError("This exercise contains an invalid chess position.")
     me_white = board.turn == chess.WHITE
     best = drill["best_san"]
     out = {"best_san": best, "best_uci": drill["best_uci"], "answer_san": "",

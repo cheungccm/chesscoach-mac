@@ -30,6 +30,7 @@ import chess
 import chess.engine
 
 from . import config, llm
+from .allmoves import variation_moves
 from .assessment import eval_phrase, win_pct
 from .concepts import _pv_captures, threat
 from .describe import PIECE_NAMES, describe_move, describe_move_effects, side_name
@@ -437,7 +438,7 @@ def _sheet_boards(board: chess.Board, lines: list) -> list:
     and after a free move for the other side (its threats)."""
     boards = [board.copy(stack=False)]
     for line in lines:
-        sans = [t for t in line.split() if not t[0].isdigit()]
+        sans = variation_moves(line)
         boards += _line_boards(board, sans, plies=4)
     if not board.is_check():
         nb = board.copy(stack=False)

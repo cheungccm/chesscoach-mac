@@ -86,11 +86,22 @@ def move_themes(ply: int, move_label: str, label: str, board_before: chess.Board
             reply = after.parse_san(eng_after.best_line[0])
         except ValueError:
             reply = None
-    if (reply is not None and mat_lost and after.is_capture(reply)
-            and reply.to_square == played.to_square):
-        p = after.piece_at(played.to_square)
-        add("into_capture", f"{theirs}'s best reply takes the {PIECE_NAMES[p.piece_type]} "
-            f"on {chess.square_name(played.to_square)}: {describe_move(after, reply)}")
+    if reply is not None and after.is_capture(reply) and reply.to_square == played.to_square:
+        # Two lines can lose equal material on different squares. A quiet move
+        # followed by a capture and a quiet answer still leaves this piece lost.
+        unanswered = False
+        if not mat_lost and not board_before.is_capture(played) and len(eng_after.best_line) >= 2:
+            continuation = after.copy(stack=False)
+            continuation.push(reply)
+            try:
+                answer = continuation.parse_san(eng_after.best_line[1])
+                unanswered = not _forcing(continuation, answer) and not answer.promotion
+            except ValueError:
+                pass
+        if mat_lost or unanswered:
+            p = after.piece_at(played.to_square)
+            add("into_capture", f"{theirs}'s best reply takes the {PIECE_NAMES[p.piece_type]} "
+                f"on {chess.square_name(played.to_square)}: {describe_move(after, reply)}")
     # Winning before, about equal after (55.b7 in a won rook ending).
     if eng_after is not None and win_before is not None and win_before >= 80:
         from .assessment import win_pct

@@ -49,13 +49,14 @@ def test_false_claim_gets_a_retry_then_its_sentence_is_removed(monkeypatch):
     # The baseline's 12...Kxf7 error, twice in a row: removed, with the
     # correction passed to the retry and recorded.
     from chesscoach import config
-    config.settings.grounding = True
+    monkeypatch.setattr(config.settings, "grounding", True)
+    monkeypatch.setattr(config.settings, "local_sentences", 2)
     b = chess.Board("rn1qk2r/p3pP2/2p2b1p/8/2pP2b1/2N1PN2/PP3PP1/R2QK2R b KQkq - 0 12")
     mv = b.parse_san("Kxf7")
     a = b.copy()
     a.push(mv)
     bad = ("**Assessment**: Inaccuracy\n**What happened**: The move removes its "
-           "protection from the pawn on e7. It gives up the bishop pair.")
+           "protection from the pawn on e7. Black can no longer castle.")
     prompts = []
 
     def fake_chat(model, messages, options=None, **kw):
@@ -72,7 +73,7 @@ def test_false_claim_gets_a_retry_then_its_sentence_is_removed(monkeypatch):
     assert "the king on f7 still defends the pawn on e7" in prompts[1]
     assert "pawn on e7" not in out["text"]
     assert out["text"] == ("**Assessment**: Inaccuracy\n\n**What happened**: "
-                           + fixed + " It gives up the bishop pair.\n\n**Better was**: "
+                           + fixed + " Black can no longer castle.\n\n**Better was**: "
                            "The engine preferred this: Black moves the king from e8 to f8.")
     assert len(out["removed"]) == 1
     assert any(i.startswith("sentence removed") for i in out["issues"])

@@ -162,7 +162,7 @@ function showTab(name) {
   if (name === "review") renderReviewBoard();
   else if (name === "practice") openPractice();
   else if (name === "games") { renderGamesBoard(); openGames(); }
-  else if (name === "openings") { renderExplorerBoard(); explore(); }
+  else if (name === "openings") { if (recall.active) drawRecall(); else { renderExplorerBoard(); explore(); } }
   else {
     renderPlayBoard();
     if (!P.state) showOpponent();       // Maia may have been set up since
@@ -1515,6 +1515,7 @@ document.addEventListener("keydown", (e) => {
 function currentFen() {
   if (tab === "play") return P.state ? P.state.fen : START;
   if (tab === "practice") { const d = curDrill(); return d ? d.fen : ""; }
+  if (tab === "openings" && recall.active) return recall.card?.fen || START;
   if (tab === "openings") return G.ex && G.ex.fen ? G.ex.fen : START;
   if (tab === "games") return START;
   if (!R.game) return "";
@@ -2063,6 +2064,8 @@ async function openPractice() {
     X.loaded = scope;
     X.drills = res ? res.drills : [];
     $("practice-empty").textContent = res ? res.empty : "";
+    $("practice-focus").textContent = res?.recommendation || "";
+    $("practice-focus").hidden = !res?.recommendation;
   }
   renderDrill();
 }
@@ -2220,6 +2223,7 @@ function importUser() {
   return ($("import-site").value === "lichess" ? s.lichess_user : s.chesscom_user) || s.player_name || "";
 }
 function importStep(n) {
+  $("import-export").hidden = $("import-site").value !== "lichess";
   $("import-step1").hidden = n !== 1;
   $("import-step2").hidden = n !== 2;
   $("import-back").hidden = n !== 2;
@@ -2284,7 +2288,20 @@ $("lib-import").addEventListener("click", () => {
   importStep(1);
   $("import-dialog").showModal();
 });
-$("import-site").addEventListener("change", () => { $("import-user").value = importUser(); });
+$("import-site").addEventListener("change", () => {
+  $("import-user").value = importUser();
+  $("import-export").hidden = $("import-site").value !== "lichess";
+  $("export-status").textContent = "";
+});
+$("import-export").addEventListener("click", async () => {
+  const button = $("import-export");
+  button.disabled = true;
+  $("export-status").textContent = "Choose where to save the full archive.";
+  try {
+    const result = await api().export_lichess_dialog($("import-user").value.trim());
+    $("export-status").textContent = result.error || (result.cancelled ? "" : "Saved to " + result.file);
+  } finally { button.disabled = false; }
+});
 $("import-back").addEventListener("click", () => importStep(1));
 $("import-form").addEventListener("submit", async (e) => {
   if (e.submitter && e.submitter.value === "cancel") return;
@@ -2472,9 +2489,88 @@ function renderGamesBoard() {
   board.set({ fen: START, lastMove: undefined, check: false, movable: { color: undefined, dests: new Map() } });
 }
 
+const recall = { active: false, card: null, answered: false, busy: false, request: 0 };
+
+function drawRecall() {
+  if (tab !== "openings" || !recall.active) return;
+  const c = recall.card;
+  const playable = c && !recall.answered && !recall.busy;
+  if (c && orientation !== c.turn) setOrientation(c.turn);
+  board.setAutoShapes([]);
+  board.set({ fen: c?.fen || START, turnColor: c?.turn || "white", lastMove: undefined, check: false,
+    movable: { free: false, color: playable ? c.turn : undefined,
+      dests: new Map(Object.entries(playable ? c.dests : {})),
+      events: { after: async (o, d) => {
+        let move = o + d;
+        if (isPromotion(o, d)) {
+          const piece = await pickPromotion();
+          if (!piece || recall.card !== c) { drawRecall(); return; }
+          move += piece;
+        }
+        submitRecall(move);
+      } } } });
+  $("recall-form").hidden = !playable;
+  $("recall-next").hidden = !recall.answered;
+}
+
+async function loadRecall(fromGame = false) {
+  const request = ++recall.request;
+  recall.card = null;
+  recall.answered = recall.busy = false;
+  $("recall-move").value = "";
+  drawRecall();
+  const card = await call(fromGame === true ? "opening_deviation" : "opening_card", $("recall-side").value);
+  if (request !== recall.request) return;
+  recall.card = card?.fen ? card : null;
+  $("recall-status").textContent = card?.played ? "You played " + card.played + ". Find a saved repertoire move."
+    : !card ? "Could not load the position."
+    : fromGame === true && !recall.card ? "No deviation found in a saved position for this colour."
+    : recall.card ? "Play a repertoire move on the board or enter it below."
+    : card ? "No positions are due. Missed moves return after five minutes." : "Could not load the repertoire.";
+  drawRecall();
+}
+
+async function submitRecall(move) {
+  if (!recall.card || recall.busy || recall.answered) return;
+  const request = recall.request;
+  recall.busy = true;
+  const result = await call("opening_answer", recall.card.fen, move);
+  if (request !== recall.request) return;
+  recall.busy = false;
+  if (result) {
+    recall.answered = true;
+    const label = result.correct ? "Correct." : move ? "That move is outside your repertoire." : "Answer revealed.";
+    $("recall-status").textContent = label + " Saved moves: " + result.moves.join(", ");
+  }
+  drawRecall();
+}
+
+$("recall-toggle").addEventListener("click", () => {
+  recall.active = !recall.active;
+  $("recall-toggle").setAttribute("aria-pressed", String(recall.active));
+  $("recall-toggle").textContent = recall.active ? "Back to explorer" : "Train repertoire";
+  $("opening-recall").hidden = !recall.active;
+  $("lib-explorer").hidden = recall.active;
+  if (recall.active) loadRecall();
+  else { recall.request++; renderExplorerBoard(); explore(); }
+});
+$("recall-game").addEventListener("click", () => loadRecall(true));
+$("recall-next").addEventListener("click", loadRecall);
+$("recall-side").addEventListener("change", loadRecall);
+$("recall-reveal").addEventListener("click", () => submitRecall(""));
+$("recall-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const move = $("recall-move").value.trim();
+  if (move) submitRecall(move);
+});
+$("recall-import").addEventListener("click", async () => {
+  const result = await call("opening_import", $("recall-side").value);
+  if (result && !result.cancelled) { toast("Added " + result.added + " repertoire moves."); loadRecall(); }
+});
+
 // the Openings tab: the explorer's position, and moves played on the board go on from it
 function renderExplorerBoard() {
-  if (tab !== "openings") return;
+  if (tab !== "openings" || recall.active) return;
   renderPlayers();
   setEval(50);
   board.setAutoShapes([]);

@@ -404,6 +404,24 @@ class Api:
                 log_error("saving the imported player's name")
 
     @_safe
+    def export_lichess_dialog(self, user: str) -> dict:
+        from pathlib import Path
+        from .. import online_games
+        user = user.strip()
+        try:
+            online_games.lichess_url(user)
+            path = self._window.create_file_dialog(
+                _dialog_kind("SAVE"), save_filename=f"{user}-lichess.pgn",
+                file_types=("PGN files (*.pgn)",))
+            if not path:
+                return {"cancelled": True}
+            target = Path(path if isinstance(path, str) else path[0])
+            size = online_games.export_lichess(user, target)
+        except online_games.OnlineError as e:
+            raise ValueError(str(e)) from None
+        return {"file": str(target), "bytes": size}
+
+    @_safe
     def import_find(self, site: str, user: str, period: str = "new") -> dict:
         """Step 1 of Import: the games found online, newest first, each
         marked if it is already in your games. Nothing is written yet."""
@@ -451,6 +469,30 @@ class Api:
         from .. import library
         library.remove_game(int(game_row))
         return {"ok": True}
+
+    @_safe
+    def opening_card(self, side: str) -> dict:
+        from .. import repertoire
+        return repertoire.next_card(side)
+
+    @_safe
+    def opening_deviation(self, side: str) -> dict:
+        from .. import repertoire
+        if self._game is None:
+            raise ValueError("Open a game in Review first.")
+        return repertoire.first_deviation(self._game, side)
+
+    @_safe
+    def opening_answer(self, fen: str, move: str) -> dict:
+        from .. import repertoire
+        return repertoire.answer(fen, move)
+
+    @_safe
+    def opening_import(self, side: str) -> dict:
+        from .. import repertoire
+        paths = self._window.create_file_dialog(
+            _dialog_kind("OPEN"), file_types=("PGN files (*.pgn)",))
+        return repertoire.add_file(paths[0], side) if paths else {"cancelled": True}
 
     @_safe
     def library_explore(self, line: Optional[list] = None, mine: str = "", file: str = "",
@@ -764,8 +806,13 @@ class Api:
         """Your mistakes as drills: from the game just reviewed ("game") or
         from every reviewed game in the history ("all"), most-needed first."""
         from .. import history, practice
-        if scope == "all":
-            drills = practice.drills_from_history(history.load())
+        recommendation = ""
+        if scope in ("all", "recommended"):
+            records = history.load()
+            if scope == "recommended":
+                drills, recommendation = practice.recommended(records)
+            else:
+                drills = practice.drills_from_history(records)
             empty = ("No mistakes to practise yet. Review some games (with your name "
                      "set in Settings, or one side chosen) and they will collect here.")
         else:
@@ -776,7 +823,7 @@ class Api:
         prog = practice.load_progress()
         # One game: its errors in move order, like replaying it. All games:
         # a review queue (new and missed first), each with the reason shown.
-        if scope == "all":
+        if scope in ("all", "recommended"):
             drills = practice.order(drills, prog)
         else:
             drills = sorted(drills, key=lambda d: d["ply"])
@@ -789,7 +836,8 @@ class Api:
                 dests.setdefault(chess.square_name(m.from_square), []).append(
                     chess.square_name(m.to_square))
             d["dests"] = dests
-        return {"scope": scope, "drills": drills, "empty": "" if drills else empty}
+        return {"scope": scope, "drills": drills, "empty": "" if drills else empty,
+                "recommendation": recommendation}
 
     def _judge(self, drill_id: str, uci: Optional[str]) -> dict:
         from .. import practice

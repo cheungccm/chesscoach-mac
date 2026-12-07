@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 
 import chess
 
-from .allmoves import EQUAL, explain_all
+from .allmoves import EQUAL, explain_all, variation_moves
 from .assessment import eval_phrase, label_for_drop
 from .concepts import threat
 from .describe import PIECE_NAMES, describe_move_effects, side_name
@@ -322,7 +322,7 @@ def protected_squares(board: chess.Board, move: chess.Move) -> list:
 
 def _reply(board: chess.Board, move: chess.Move, line: str):
     """The answer to `move` in its engine line ("1. Qxd5 Qxd5 2. ...")."""
-    sans = [t for t in line.split() if not t[0].isdigit()]
+    sans = variation_moves(line)
     if len(sans) < 2:
         return None
     b = board.copy(stack=False)

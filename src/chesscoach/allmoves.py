@@ -19,6 +19,7 @@ No model is involved: every word comes from the board and the engine.
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 import chess
@@ -53,14 +54,15 @@ def _pieces(types: list) -> str:
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
-def trade(board: chess.Board, line: list) -> tuple:
-    """(lost, won): piece types the side to move loses and wins along the
+def _trade(board: chess.Board, line: list) -> tuple:
+    """(lost, won, plies): piece types the side to move loses and wins along the
     line (Moves), followed past LINE_PLIES while captures go on; identical
     pieces traded both ways cancel. A promotion counts as winning the new
     piece for the pawn."""
     b = board.copy(stack=False)
     me = b.turn
     lost, won = [], []
+    plies = 0
     for k, mv in enumerate(line[:MAX_PLIES]):
         if k >= LINE_PLIES and not b.is_capture(mv):
             break
@@ -74,10 +76,16 @@ def trade(board: chess.Board, line: list) -> tuple:
             (won if mine else lost).append(mv.promotion)
             (lost if mine else won).append(chess.PAWN)
         b.push(mv)
+        plies += 1
     for t in list(lost):
         if t in won:
             lost.remove(t)
             won.remove(t)
+    return lost, won, plies
+
+
+def trade(board: chess.Board, line: list) -> tuple:
+    lost, won, _ = _trade(board, line)
     return lost, won
 
 
@@ -105,6 +113,11 @@ def _kind(board: chess.Board, move: chess.Move) -> str:
     if move.promotion:
         return f"promotes to {_a(move.promotion)}"
     return ""
+
+
+def variation_moves(line: str) -> list[str]:
+    """Read the move tokens in a numbered line from Board.variation_san()."""
+    return re.sub(r"\b\d+\.{1,3}", "", line).split()
 
 
 def _label_san(board: chess.Board, line: list, k: int) -> str:
@@ -166,6 +179,7 @@ def explain_all(board: chess.Board, engine, depth: Optional[int] = None) -> dict
         mate = r["mate"]
         mine_mate = mate is not None and (mate > 0) == (me == chess.WHITE)
         kind = _kind(board, mv)
+        display_plies = 6
         if after.is_checkmate():
             label, text = "Best", "Checkmate!"
         elif mine_mate:
@@ -180,7 +194,7 @@ def explain_all(board: chess.Board, engine, depth: Optional[int] = None) -> dict
             label, text = "Good", "Good" + (f": {kind}" if kind else "")
         else:
             label = label_for_drop(drop)
-            lost, won = trade(board, pv)
+            lost, won, display_plies = _trade(board, pv)
             words = _material_words(lost, won)
             ref = _label_san(board, pv, 1) if len(pv) > 1 else ""
             if words.startswith("loses"):
@@ -192,6 +206,6 @@ def explain_all(board: chess.Board, engine, depth: Optional[int] = None) -> dict
             text = f"{label}: {reason}"
         out.append({"uci": mv.uci(), "san": san, "win": round(r["win"], 1),
                     "drop": round(drop, 1), "label": label, "text": text,
-                    "line": board.variation_san(pv[:6]) if pv else san})
+                    "line": board.variation_san(pv[:display_plies]) if pv else san})
     return {"fen": board.fen(), "depth": min(r["depth"] for r in rows) if rows else depth,
             "moves": out}

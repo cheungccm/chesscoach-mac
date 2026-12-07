@@ -74,7 +74,7 @@ def test_judging_best_repeat_and_miss(sf):
 
 def test_another_winning_move_is_accepted(sf):
     # Queen and rook against a bare king: many moves keep the win.
-    fen = "7k/8/8/8/8/8/8/QR5K w - - 0 1"
+    fen = "5k2/8/8/8/8/8/8/QR5K w - - 0 1"
     drill = practice.make_drill(_move(fen_before=fen, best_san="Qa7", best_uci="a1a7",
                                       san="Rb2", uci="b1b2", win_before=None), "g2")
     res = practice.judge(drill, "a1a2", engine=sf)
@@ -138,3 +138,14 @@ def test_errors_in_plain_sight_come_before_hard_ones():
               {"id": "b", "label": "Inaccuracy", "difficulty": "plain"},
               {"id": "c", "label": "Mistake", "difficulty": ""}]
     assert [d["id"] for d in order(drills, {})] == ["b", "c", "a"]
+
+
+def test_recommendation_counts_distinct_games():
+    def game(n, motifs):
+        moves = [{"label": "Blunder", "ply": i, "fen_before": chess.STARTING_FEN,
+                  "best_uci": "e2e4", "tactics": {"allowed": [tag]}}
+                 for i, tag in enumerate(motifs)]
+        return {"id": str(n), "color": "black", "white": "A", "black": "B", "date": "?", "moves": moves}
+    games = [game(1, ["fork", "mate", "mate", "mate"]), game(2, ["fork"])]
+    drills, reason = practice.recommended(games)
+    assert "a fork in 2 of your last 2 games" in reason and len(drills) == 2

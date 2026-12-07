@@ -1,3 +1,76 @@
+# Chess Analyser for Mac
+
+Review your chess games on your Mac. Stockfish 19 finds mistakes and calculates
+the best replies. The app shows why a move lost material or allowed mate, and
+lets you replay the move you played and the line Stockfish preferred.
+
+**[Download Chess Analyser for Apple Silicon](https://github.com/cheungccm/chesscoach/releases/download/swift-v0.1.0/Chess-Analyser-macOS-arm64.zip)**
+
+Requires an M-series Mac with macOS 14 or later. Unzip the file and open
+**Chess Analyser**. Stockfish is included. The app has an ad hoc signature.
+Apple has not notarized this release. If macOS blocks it, use **Privacy &
+Security → Open Anyway** after checking that you trust the download.
+
+- **Game review.** Open a PGN or try the built-in example. Select your colour
+  and choose **Analyse with Stockfish**. Select a mistake to see its cause, the
+  reply that exploits it, and a better move. Replay either line on the board.
+- **Mistake practice.** Review games for your colour. The app uses your last
+  20 such reviews to find repeated errors. Try a better move before you reveal
+  the answer.
+- **Opening trainer.** Practise the starter lines for White or Black, or import
+  a repertoire PGN with variations. You can also practise the first move in
+  your game that differs from a saved line. The trainer schedules a missed
+  position again after five minutes.
+- **Lichess.** Enter a public username to check recent games and import the standard games.
+  Use **Export full PGN** to save all available completed public games to a
+  file. The export includes variants. The importer skips games that use other
+  chess rules. Games already on your Mac work offline.
+- **Local explanations.** The engine explanation is available immediately.
+  For the optional coach, install [Ollama](https://ollama.com/download/mac),
+  start it, and run `ollama pull qwen2.5:0.5b` once. Choose **Explain with local
+  Qwen**. The model composes a note from checked observations and a practice
+  tip. Stockfish supplies the moves and grades.
+
+The Swift app saves games and training progress in
+`~/Library/Application Support/Chess Analyser Swift/`. You can use PGN files
+to bring games across from the Python edition.
+
+### Build the Swift app
+
+Use Swift 6 or newer on macOS. Install Stockfish 19 with Homebrew. From the
+repository root, run these commands.
+
+```sh
+brew install stockfish
+native/test-macos.sh
+native/package-macos.sh
+```
+
+The package script creates `dist/Chess-Analyser-macOS-arm64.zip`. It includes
+the engine, its corresponding source, and the license files. To run from
+source, use `swift run --package-path native ChessAnalyser`. Set
+`CHESS_TEST_LICHESS=1` or `CHESS_TEST_OLLAMA=1` to enable the live tests.
+
+This is a fork of [chesscoach](https://github.com/amryounis/chesscoach).
+The native app uses [Stockfish](https://github.com/official-stockfish/Stockfish),
+[ChessKit](https://github.com/chesskit-app/chesskit-swift), and the
+[Lichess game export API](https://lichess.org/api#tag/Games/operation/apiGamesUser).
+The Python edition and its upstream guide follow.
+
+## Python edition for Mac
+
+Double-click **Chess Analyser.command** in Finder. The launcher uses the project’s Python environment, Stockfish, and Ollama with Qwen2.5 0.5B. Local analysis and opening practice work after the dependencies are installed. The game download requires an internet connection.
+
+- **Review a game.** Open a PGN from Chess.com or Lichess in **Review**. Select your colour and start the review. Select a mistake to compare your move, the opponent’s reply, and the engine line.
+- **Download games.** In **Games → Import**, select Lichess and enter a public username. Use **Find games** to select games for your library. Use **Export all Lichess games to PGN** to save the complete archive to a file you choose. The full export streams directly to disk. A failed export preserves an existing file. Public games need no token.
+- **Practise mistakes.** In **Practice → Recommended practice**, replay the tactical problem that occurred in the most games among your last 20 reviewed games. Until a pattern occurs in two games, practice starts with your most serious errors.
+- **Train openings.** In **Openings → Train repertoire**, select a colour. Play a move on the board or enter it in chess notation. Use **Add repertoire PGN** to add your lines and variations for that colour. Each saved alternative counts. Use **Train a deviation from the open game** to find the first saved position where your move differed. Stockfish grades move quality separately.
+- **Repeat a position.** A missed or revealed opening move returns after five minutes. Correct answers return after one day, then at longer intervals, up to 32 days.
+
+The launcher stores settings, game files, and training progress under `~/Library/Application Support/Chess Analyser/chesscoach/`. PGNs are in `games/`. The local model can make wording errors. Use the displayed engine variations to check a comment.
+
+This edition extends the GPL-licensed chesscoach project. The original guide follows. [Upstream project](https://github.com/amryounis/chesscoach) · [Lichess game export API](https://lichess.org/api#tag/Games/operation/apiGamesUser)
+
 # chesscoach
 
 An offline chess coach that explains your games the way an annotated games

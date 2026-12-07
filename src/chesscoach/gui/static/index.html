@@ -214,6 +214,23 @@
         <p class="sub">What is played after each move: in your games, in the opening book with the coach's idea of each move, or (online, if you choose) by masters and Lichess players.</p>
       </div>
     </div>
+    <div class="lib-filters">
+      <button type="button" id="recall-toggle" aria-pressed="false">Train repertoire</button>
+    </div>
+    <div id="opening-recall" hidden>
+      <p>Recall a move from your repertoire. The starter lines cover the Italian Game and Queen’s Gambit Declined.</p>
+      <div class="lib-filters">
+        <label>Train as <select id="recall-side"><option value="white">White</option><option value="black">Black</option></select></label>
+        <button id="recall-game">Train a deviation from the open game</button>
+        <button id="recall-import">Add repertoire PGN…</button>
+      </div>
+      <p id="recall-status" role="status"></p>
+      <form id="recall-form" class="lib-filters">
+        <input id="recall-move" aria-label="Opening move" placeholder="Move, e.g. Nf3" autocomplete="off">
+        <button>Check move</button><button id="recall-reveal" type="button">Show answer</button>
+      </form>
+      <button id="recall-next" hidden>Next position</button>
+    </div>
     <div id="lib-explorer">
       <div class="ex-head">
         <button class="quiet" id="ex-start" title="Back to the starting position">⏮</button>
@@ -260,7 +277,9 @@
       <legend>Exercises from</legend>
       <label title="The game's errors in move order"><input type="radio" name="pscope" value="game" checked> The game you reviewed</label>
       <label title="New and missed exercises first, then the ones solved least"><input type="radio" name="pscope" value="all"> All your reviewed games</label>
+      <label><input type="radio" name="pscope" value="recommended"> Recommended practice</label>
     </fieldset>
+    <p id="practice-focus" hidden></p>
     <p class="empty" id="practice-empty" hidden></p>
     <div class="drill" id="drill" hidden>
       <p class="sub" id="drill-count"></p>
@@ -305,9 +324,11 @@
           <option value="new">New since the last import</option>
           <option value="month">The last month</option>
           <option value="year">The last year</option>
-          <option value="all">Everything (the newest 2,000)</option>
+          <option value="all">Newest 2,000 games</option>
         </select>
       </label>
+      <button type="button" id="import-export">Export all Lichess games to PGN…</button>
+      <p id="export-status" role="status"></p>
       <p class="sub">FICS has no download service: save your games from ficsgames.org and use Add PGN file.</p>
     </div>
     <div id="import-step2" hidden>

@@ -107,3 +107,23 @@ def test_errors_are_said_plainly(monkeypatch):
     monkeypatch.setattr(online_games.urllib.request, "urlopen", offline)
     with pytest.raises(online_games.OnlineError, match="internet"):
         online_games.import_games("lichess", "youamer", "new")
+
+
+def test_full_archive_streams_without_limit(tmp_path, monkeypatch):
+    target = tmp_path / "archive.pgn"
+    target.write_text("prior export", encoding="utf-8")
+    response = io.BytesIO(LICHESS.encode())
+    response.headers = {"Content-Length": str(len(response.getvalue()) + 8)}
+    def open_archive(req, timeout):
+        assert "/api/games/user/youamer?" in req.full_url
+        assert "max=" not in req.full_url and "evals=false" in req.full_url
+        assert req.get_header("Accept") == "application/x-chess-pgn"
+        return response
+    monkeypatch.setattr(online_games.urllib.request, "urlopen", open_archive)
+    with pytest.raises(online_games.OnlineError, match="early"):
+        online_games.export_lichess("youamer", target)
+    assert target.read_text() == "prior export" and list(tmp_path.iterdir()) == [target]
+    response = io.BytesIO(LICHESS.encode())
+    response.headers = {}
+    assert online_games.export_lichess("youamer", target) == len(LICHESS)
+    assert target.read_text() == LICHESS

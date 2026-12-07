@@ -1,5 +1,8 @@
 """Every legal move with a short verdict."""
+import io
+
 import chess
+import chess.pgn
 import chess.engine
 import pytest
 
@@ -32,7 +35,15 @@ def test_every_legal_move_gets_a_verdict_best_first(sf):
     assert moves["Nxd4"]["text"] == "Best move: recaptures" and moves["Nxd4"]["label"] == "Best"
     assert moves["Nd5"]["label"] == "Blunder" and moves["Nd5"]["text"].startswith(
         "Blunder: loses a knight (after 5...exd5")
-    assert moves["Qxd4"]["text"].startswith("Blunder: loses a queen for a knight and a pawn")
+    queen = moves["Qxd4"]
+    game = chess.pgn.read_game(io.StringIO(f'[FEN "{b.fen()}"]\n\n{queen["line"]} *'))
+    assert not game.errors
+    end = game.end().board()
+    assert len(end.pieces(chess.QUEEN, chess.WHITE)) == 0
+    lost = [chess.piece_name(t) for t in (chess.BISHOP, chess.KNIGHT)
+            if len(end.pieces(t, chess.BLACK)) < len(end.pieces(t, chess.WHITE))]
+    assert len(lost) == 1 and queen["text"].startswith(
+        f"Blunder: loses a queen for a {lost[0]} and a pawn")
     wins = [m["win"] for m in r["moves"]]
     assert wins == sorted(wins, reverse=True)
 

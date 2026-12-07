@@ -1,0 +1,5 @@
+coach_llm = "ollama"
+model = "qwen2.5:0.5b"
+grounding = true
+depth = 15
+max_seconds = 2.0

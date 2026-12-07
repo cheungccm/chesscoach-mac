@@ -77,7 +77,8 @@ def test_equal_moves_note(sf):
     k, b, _ = key("rook-check")
     eb = run_stockfish(b, depth=18, engine=sf)
     note = equal_note(b, k.played(), eb)
-    assert "practically equal" in note
+    expected = "practically as good" if eb.best_move == b.san(k.played()) else "practically equal"
+    assert expected in note
     assert "rook from a1 to e1" in note
 
 

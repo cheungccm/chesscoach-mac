@@ -284,3 +284,19 @@ def test_a_shelter_change_made_later_by_the_same_side_is_not_the_moves_doing():
     assert "king_shelter" not in tags
     # material lost to the opponent's reply is still the move's doing
     assert [d.caused for d in diffs if d.key == "material"] == [True]
+
+
+def test_recapture_does_not_count_as_an_unanswered_capture():
+    from chesscoach.engine import EngineAnalysis
+    board = chess.Board()
+    for san in ("e4", "e5", "Nf3", "Nc6", "Bb5", "Nf6"):
+        board.push_san(san)
+    # After Bc4 the reply Nxe4 does not take the bishop on c4.
+    after = EngineAnalysis(best_line=["Nxe4", "O-O"])
+    tags = move_themes(0, "Bc4", "Mistake", board, board.parse_san("Bc4"), "O-O", eng_after=after)
+    assert "into_capture" not in {t.tag for t in tags}
+    # On a direct pawn exchange both captures occur on the same square.
+    board = chess.Board("4k3/8/8/2p5/8/4P3/3P4/4K3 w - - 0 1")
+    after = EngineAnalysis(best_line=["cxd4", "exd4"])
+    tags = move_themes(0, "d4", "Mistake", board, board.parse_san("d4"), "Ke2", eng_after=after)
+    assert "into_capture" not in {t.tag for t in tags}

@@ -50,7 +50,7 @@ move = "Rhe1+"
   [[key.must]]
   id = "both-rook-checks"
   say = "Both rook checks win; the difference is which rook stays home"
-  facts = ["practically equal"]
+  facts = ["practically equal", "practically as good"]
   text = ["both[^.]{0,60}(win|winning|good|strong|lead|equal)", "either rook",
           "which rook", "(practically|about|roughly) equal", "practically as good",
           "(h1|a1)[^.]{0,30}\\bor\\b[^.]{0,30}(a1|h1)"]

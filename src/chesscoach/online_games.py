@@ -22,6 +22,12 @@ new games. Each import takes at most MAX_GAMES, newest first.
 from __future__ import annotations
 
 import datetime
+import http.client
+import os
+import re
+import shutil
+import tempfile
+from contextlib import contextmanager
 import io
 import json
 import time
@@ -47,14 +53,15 @@ class OnlineError(Exception):
     """Something the player should read."""
 
 
-def _request(url: str, accept: str, token: str = "") -> bytes:
+@contextmanager
+def _response(url: str, accept: str, token: str = ""):
     headers = {"Accept": accept, "User-Agent": f"chesscoach/{__version__} (offline chess coach)"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers),
                                     timeout=TIMEOUT) as r:
-            return r.read()
+            yield r
     except urllib.error.HTTPError as e:
         if e.code == 404:
             raise OnlineError("No such player there: check the name.") from None
@@ -65,8 +72,13 @@ def _request(url: str, accept: str, token: str = "") -> bytes:
             raise OnlineError("Lichess refused the token in Settings; remove it or "
                               "create a new one.") from None
         raise OnlineError(f"The site answered with an error ({e.code}); try again later.") from None
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException):
         raise OnlineError("The site can't be reached: no internet connection?") from None
+
+
+def _request(url: str, accept: str, token: str = "") -> bytes:
+    with _response(url, accept, token) as response:
+        return response.read()
 
 
 def get_text(url: str, token: str = "") -> str:
@@ -84,13 +96,43 @@ def get_json(url: str) -> dict:
 
 def lichess_pgn(user: str, since: Optional[datetime.datetime], max_games: int = MAX_GAMES,
                 token: str = "", fetch: Callable = get_text) -> str:
-    params = {"max": max_games, "clocks": "true", "opening": "true", "evals": "true",
+    return fetch(lichess_url(user, since, max_games), token)
+
+
+def lichess_url(user, since=None, max_games=None):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,30}", user):
+        raise OnlineError("Enter a Lichess username.")
+    params = {"clocks": "true", "opening": "true", "evals": "false",
               "moves": "true", "tags": "true"}
+    if max_games is not None:
+        params["max"] = max_games
     if since is not None:
         params["since"] = int(since.timestamp() * 1000)
     url = (f"https://lichess.org/api/games/user/{urllib.parse.quote(user)}?"
            + urllib.parse.urlencode(params))
-    return fetch(url, token)
+    return url
+
+
+def export_lichess(user: str, path: Path) -> int:
+    """Stream the full finished-game archive. Publish only a completed download."""
+    url = lichess_url(user)
+    temp = None
+    try:
+        with _response(url, "application/x-chess-pgn", config.settings.lichess_token) as response:
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+                temp = Path(out.name)
+                shutil.copyfileobj(response, out)
+                size = out.tell()
+                expected = response.headers.get("Content-Length")
+                if expected and size != int(expected):
+                    raise OnlineError("The download stopped early. Try the export again.")
+        if size == 0:
+            raise OnlineError("Lichess returned no games for this player.")
+        os.replace(temp, path)
+        return size
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
 
 
 def chesscom_pgn(user: str, since: Optional[datetime.datetime], max_games: int = MAX_GAMES,

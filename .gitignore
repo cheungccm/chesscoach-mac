@@ -12,3 +12,8 @@ venv/
 chesscoach.toml
 *_annotated.md
 !examples/*_annotated.md
+
+# SwiftPM build products
+native/.build/
+native/.swiftpm/
+.DS_Store
