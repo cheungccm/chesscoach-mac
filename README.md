@@ -9,7 +9,7 @@ Review your chess games on your Mac. Stockfish 19 finds mistakes and calculates
 the best replies. The app shows why a move lost material or allowed mate, and
 lets you replay the move you played and the line Stockfish preferred.
 
-**[Download Chess Analyser for Apple Silicon](https://github.com/cheungccm/chesscoach-mac/releases/download/swift-v0.1.0/Chess-Analyser-macOS-arm64.zip)**
+**[Download Chess Analyser for Apple Silicon](https://github.com/cheungccm/chesscoach-mac/releases/latest/download/Chess-Analyser-macOS-arm64.zip)**
 
 Requires an M-series Mac with macOS 14 or later. Unzip the file and open
 **Chess Analyser**. Stockfish is included. The app has an ad hoc signature.
@@ -22,19 +22,21 @@ Security → Open Anyway** after checking that you trust the download.
 - **Mistake practice.** Review games for your colour. The app uses your last
   20 such reviews to find repeated errors. Try a better move before you reveal
   the answer.
-- **Opening trainer.** Practise the starter lines for White or Black, or import
-  a repertoire PGN with variations. You can also practise the first move in
-  your game that differs from a saved line. The trainer schedules a missed
-  position again after five minutes.
+- **Opening trainer.** Open **Guided** to learn the Italian Game as White or the
+  Queen’s Gambit Declined as Black. Click the highlighted piece and its
+  destination, drag it, or enter its move. The trainer plays the opponent’s
+  reply. Use **From memory** to practise the same line without move hints.
+  Open **Repertoire** to import your own PGN, review due positions, or practise
+  the first move in your game that differs from a saved line.
 - **Lichess.** Enter a public username to check recent games and import the standard games.
   Use **Export full PGN** to save all available completed public games to a
   file. The export includes variants. The importer skips games that use other
   chess rules. Games already on your Mac work offline.
-- **Local explanations.** The engine explanation is available immediately.
-  For the optional coach, install [Ollama](https://ollama.com/download/mac),
-  start it, and run `ollama pull qwen2.5:0.5b` once. Choose **Explain with local
-  Qwen**. The model composes a note from checked observations and a practice
-  tip. Stockfish supplies the moves and grades.
+- **Local explanations.** Choose **Set up Ollama…** in the sidebar. The app
+  checks whether Ollama is running and guides you through installation if
+  needed. Choose **Download Qwen (398 MB)** once. When the app shows **Ollama
+  is ready**, select a reviewed move and choose **Explain with Ollama**.
+  Stockfish supplies the moves and grades.
 
 The Swift app saves games and training progress in
 `~/Library/Application Support/Chess Analyser Swift/`. You can use PGN files

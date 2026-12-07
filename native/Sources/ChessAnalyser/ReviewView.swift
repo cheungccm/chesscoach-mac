@@ -4,6 +4,8 @@ import SwiftUI
 struct ReviewView: View {
     @EnvironmentObject var library: Library
     let record: SavedGame
+    let ollamaReady: Bool
+    let setupOllama: (String?) -> Void
     @State private var ply = -1
     @State private var side = "both"
     @State private var flipped = false
@@ -98,8 +100,12 @@ struct ReviewView: View {
                                     }
                                 }
 
-                                Button(explaining ? "Asking Ollama…" : "Explain with local Qwen") { explain(analysis) }
-                                    .disabled(explaining || library.busy != nil)
+                                if ollamaReady {
+                                    Button(explaining ? "Asking Ollama…" : "Explain with Ollama") { explain(analysis) }
+                                        .disabled(explaining || library.busy != nil)
+                                } else {
+                                    Button("Set up Ollama for explanations…") { setupOllama(nil) }
+                                }
                             } else {
                                 Text(record.review.isEmpty ? "Select a side and run Stockfish to review the moves." : ply < 0 ? "Select a move to see its review." : "This move is outside the reviewed side.")
                                     .foregroundStyle(.secondary)
@@ -158,7 +164,7 @@ struct ReviewView: View {
                 localNote = note
             } catch {
                 guard !Task.isCancelled else { return }
-                library.error = "Ollama could not add a note. \(error.localizedDescription)"
+                setupOllama(error.localizedDescription)
             }
             explaining = false
         }

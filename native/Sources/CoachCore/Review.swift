@@ -352,18 +352,16 @@ public enum LocalReview {
             properties[field] = ["type":"integer", "enum": Array(choices.indices)]
             prompt += field + ": " + choices.enumerated().map { "\($0.offset) = \($0.element)" }.joined(separator: " | ") + "\n"
         }
-        let url = URL(string: "http://127.0.0.1:11434/api/generate")!
+        let url = LocalOllama.endpoint("generate")
         var request = URLRequest(url: url, timeoutInterval: 45)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "model":"qwen2.5:0.5b", "stream":false, "prompt":prompt,
+            "model":LocalOllama.model, "stream":false, "prompt":prompt,
             "format":["type":"object","properties":properties,"required":fields + ["order"]],
             "options":["temperature":0,"num_predict":100]
         ])
-        let session = URLSession(configuration: .ephemeral, delegate: LoopbackOnly(), delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await LocalOllama.shared.send(request)
         struct Generated: Decodable { let response: String }
         struct Choice: Decodable { let reason, alternative, tip: Int; let order: String }
         guard (response as? HTTPURLResponse)?.statusCode == 200,
@@ -371,16 +369,9 @@ public enum LocalReview {
               let choice = try? JSONDecoder().decode(Choice.self, from: Data(generated.response.utf8)),
               reasons.indices.contains(choice.reason), alternatives.indices.contains(choice.alternative),
               tips.indices.contains(choice.tip), ["reason-first", "alternative-first"].contains(choice.order)
-        else { throw ReviewError("The local coach could not compose a verified explanation. Check that Ollama has qwen2.5:0.5b.") }
+        else { throw ReviewError("The local coach could not compose a verified explanation. Please try this move again.") }
         let fact = reasons[choice.reason], alternative = alternatives[choice.alternative]
         let sentences = choice.order == "reason-first" ? [fact, alternative] : [alternative, fact]
         return (sentences + [tips[choice.tip]]).joined(separator: " ")
-    }
-}
-
-private final class LoopbackOnly: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
     }
 }

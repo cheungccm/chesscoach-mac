@@ -73,6 +73,59 @@ struct ChessTests {
         #expect(rep.deviation(in: game, white: true)?.answers == ["e4", "d4"])
     }
 
+    @Test func testOpeningLessonPlaysThroughForBothSides() throws {
+        let rep = Repertoire()
+        let white = try #require(rep.lines(white: true).first)
+        let black = try #require(rep.lines(white: false).first)
+        #expect(white.name == "Italian Game")
+        #expect(black.name == "Queen’s Gambit Declined")
+        for (line, moves) in [(white, ["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "d3"]),
+                              (black, ["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O"])] {
+            var fen = line.startFEN
+            for (index, move) in moves.enumerated() {
+                #expect(line.moves(from: fen).contains(move))
+                if index.isMultiple(of: 2) == line.white {
+                    #expect(line.card(at: fen)?.answers.contains(move) == true)
+                    #expect(line.hint(at: fen) != nil)
+                } else {
+                    #expect(line.card(at: fen) == nil)
+                }
+                fen = try ChessRules.play(move, from: fen).fenAfter
+            }
+            #expect(line.moves(from: fen).isEmpty)
+        }
+    }
+
+    @Test func testImportedBranchesAndLegacyOpeningProgress() throws {
+        var rep = Repertoire()
+        let now = Date(timeIntervalSince1970: 1_000)
+        let pgn = "[Opening \"My line\"]\n\n1. d4 (1. c4 e5 2. Nc3) d5 (1... Nf6 2. c4) 2. c4 *"
+        try rep.add(pgn: pgn, white: true)
+        let first = try #require(rep.next(white: true, now: now))
+        #expect(try rep.answer("d4", card: first, now: now))
+        let expectedDue = rep.next(white: true, now: now)
+        var data = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(rep)) as? [String: Any])
+        data.removeValue(forKey: "savedLines")
+        var restored = try JSONDecoder().decode(Repertoire.self, from: JSONSerialization.data(withJSONObject: data))
+        #expect(restored.next(white: true, now: now) == expectedDue)
+        #expect(restored.next(white: true, now: now)?.fen != first.fen)
+        #expect(restored.lines(white: true).first?.card(at: first.fen)?.answers == ["e4"])
+        #expect(restored.deviation(in: try ChessGame.parse("1.a3 *")[0], white: true)?.answers == ["e4", "d4", "c4"])
+        try restored.add(pgn: pgn, white: true)
+        try restored.add(pgn: pgn, white: true)
+        #expect(restored.lines(white: true).count == 2)
+        #expect(restored.next(white: true, now: now) == expectedDue)
+        let persisted = try JSONDecoder().decode(Repertoire.self, from: JSONEncoder().encode(restored))
+        let lesson = try #require(persisted.lines(white: true).last)
+        #expect(lesson.id == restored.lines(white: true).last?.id)
+        #expect(lesson.name == "My line")
+        #expect(lesson.card(at: lesson.startFEN)?.answers == ["d4", "c4"])
+        let after = try ChessRules.play("d4", from: lesson.startFEN).fenAfter
+        #expect(lesson.moves(from: after) == ["d5", "Nf6"])
+        let branch = try ChessRules.play("Nf6", from: after).fenAfter
+        #expect(lesson.card(at: branch)?.answers == ["c4"])
+    }
+
     @Test func testFilterMixedArchiveWithChess960MarkedFromPosition() throws {
         let chess960 = """
         [Event "2020 Chess9LX"]

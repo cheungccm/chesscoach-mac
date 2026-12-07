@@ -34,6 +34,10 @@ struct Workspace: View {
     @EnvironmentObject var library: Library
     @State private var section = SectionID.review
     @State private var lichess = false
+    @State private var ollamaSetup = false
+    @State private var ollamaAvailability: LocalOllama.Availability?
+    @State private var ollamaCheck = 0
+    @State private var explanationError: String?
     private let example = """
     [Event "Example • Scholar's mate"]
     [White "White"]
@@ -81,6 +85,11 @@ struct Workspace: View {
                         }
                     }
                 }
+                Divider()
+                Button { openOllama(nil) } label: {
+                    Label(ollamaAvailability == .ready ? "Ollama is ready" : "Set up Ollama…",
+                          systemImage: ollamaAvailability == .ready ? "checkmark.circle" : "bubble.left.and.text.bubble.right")
+                }.buttonStyle(.link)
                 if let busy = library.busy {
                     Divider()
                     HStack {
@@ -100,7 +109,10 @@ struct Workspace: View {
             Group {
                 switch section {
                 case .review:
-                    if let game = library.selected { ReviewView(record: game).id(game.id) }
+                    if let game = library.selected {
+                        ReviewView(record: game, ollamaReady: ollamaAvailability == .ready, setupOllama: openOllama)
+                            .id(game.id)
+                    }
                     else {
                         ContentUnavailableView {
                             Label("Review a game", systemImage: "checkerboard.rectangle")
@@ -119,6 +131,14 @@ struct Workspace: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .sheet(isPresented: $lichess) { LichessSheet { section = .review; lichess = false } }
+        .sheet(isPresented: $ollamaSetup) {
+            OllamaSetup(availability: ollamaAvailability, explanationError: explanationError) { ollamaCheck += 1 }
+        }
+        .task(id: ollamaCheck) {
+            ollamaAvailability = nil
+            let result = await LocalOllama.shared.availability()
+            if !Task.isCancelled { ollamaAvailability = result }
+        }
         .onChange(of: library.selectedID) { section = .review }
         .alert("Chess Analyser", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
             Button("OK") { library.error = nil }
@@ -132,6 +152,11 @@ struct Workspace: View {
                 }
             }
         }
+    }
+    private func openOllama(_ error: String?) {
+        explanationError = error
+        ollamaCheck += 1
+        ollamaSetup = true
     }
 }
 

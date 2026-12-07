@@ -4,88 +4,215 @@ import SwiftUI
 struct OpeningView: View {
     @EnvironmentObject var library: Library
     @State private var white = true
-    @State private var card: OpeningCard?
+    @State private var line: OpeningLine?
+    @State private var reviewCard: OpeningCard?
+    @State private var fen = ChessRules.initialFEN
+    @State private var moves: [GamePly] = []
+    @State private var guided = true
+    @State private var hinted = false
+    @State private var missed = false
     @State private var feedback = ""
-    @State private var finished = false
-    @State private var gameCard = false
+    @State private var variation = 0
+
+    private var repertoire: Repertoire { library.data.repertoire }
+    private var lessons: [OpeningLine] { repertoire.lines(white: white) }
+    private var player: String { white ? "White" : "Black" }
+    private var opponent: String { white ? "Black" : "White" }
+    private var card: OpeningCard? {
+        if let reviewCard { return moves.isEmpty ? reviewCard : nil }
+        return line?.card(at: fen)
+    }
+    private var showGuide: Bool { (guided && reviewCard == nil) || hinted }
+    private var suggested: GamePly? {
+        guard showGuide, let san = card?.answers.first else { return nil }
+        return try? ChessRules.play(san, from: fen)
+    }
+    private func opponentTurn(_ fen: String) -> Bool {
+        (fen.split(separator: " ").dropFirst().first == "w") != white
+    }
+    private var reply: String? {
+        guard reviewCard == nil, let line, opponentTurn(fen) else { return nil }
+        let choices = line.moves(from: fen)
+        guard !choices.isEmpty else { return nil }
+        var branch = variation
+        for move in moves where opponentTurn(move.fenBefore) {
+            branch /= max(1, line.moves(from: move.fenBefore).count)
+        }
+        return choices[branch % choices.count]
+    }
+    private var variedReplies: Bool {
+        guard let line, reviewCard == nil else { return false }
+        return moves.contains { opponentTurn($0.fenBefore) && line.moves(from: $0.fenBefore).count > 1 }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Opening trainer").font(.title.bold())
             HStack {
                 Picker("Play as", selection: $white) { Text("White").tag(true); Text("Black").tag(false) }
-                    .pickerStyle(.segmented).frame(width: 190)
-                Button("Add repertoire PGN…") { importLines() }
+                    .pickerStyle(.segmented).fixedSize()
+                if let line {
+                    Picker("Opening", selection: Binding(get: { line.id }, set: { id in
+                        if let chosen = lessons.first(where: { $0.id == id }) { start(chosen) }
+                    })) {
+                        ForEach(lessons) { Text($0.name).tag($0.id) }
+                    }.frame(maxWidth: 320)
+                }
+                Spacer()
+                Menu("Repertoire") {
+                    Button("Import opening PGN…") { importLines() }
+                    Button("Review a due position") { nextDue() }
+                        .disabled(repertoire.next(white: white) == nil)
+                    if let game = library.selected {
+                        Button("Train first deviation from selected game") {
+                            if let position = repertoire.deviation(in: game.game, white: white) { start(line, card: position) }
+                            else { library.notice = "No deviation found at a saved position for this side." }
+                        }
+                    }
+                }.fixedSize()
             }
             Divider()
             GeometryReader { area in
                 HStack(alignment: .top, spacing: 22) {
-                    if let card {
-                        MoveInput(fen: card.fen, flipped: !white, locked: finished) { attempt($0, on: card) }
-                            .frame(width: min(area.size.width * 0.56, max(280, area.size.height - 44)))
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let card {
-                            Text(white ? "White to move" : "Black to move").font(.title3.bold())
-                            if gameCard, let played = card.played {
-                                Text("In the selected game you played \(played).")
-                            }
-                            Text("Play a saved repertoire move. Select the piece and its destination, or enter the move below the board.")
-                                .foregroundStyle(.secondary)
-                            if !feedback.isEmpty { Text(feedback).font(.headline).textSelection(.enabled) }
-                            if finished {
-                                Button("Next position") { next() }.buttonStyle(.borderedProminent)
-                            } else {
-                                Button("Show answer") {
-                                    do {
-                                        try library.save { $0.repertoire.reveal(card) }
-                                        feedback = "Saved moves: " + card.answers.joined(separator: ", ")
-                                        finished = true
-                                    } catch { library.error = error.localizedDescription }
+                    MoveInput(fen: fen, flipped: !white, locked: card == nil,
+                              last: moves.last?.uci, hint: suggested?.uci) { attempt($0) }
+                        .frame(width: min(area.size.width * 0.55, max(240, area.size.height - 45)))
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            if reviewCard == nil, let line {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(line.name).font(.title2.bold())
+                                    if let guide = line.guide { Text(guide).foregroundStyle(.secondary) }
                                 }
+                                Picker("Training mode", selection: $guided) {
+                                    Text("Guided").tag(true); Text("From memory").tag(false)
+                                }.pickerStyle(.segmented)
+                                    .onChange(of: guided) { hinted = false; feedback = "" }
+                            } else if let reviewCard {
+                                Text(reviewCard.played == nil ? "Position review" : "Opening deviation").font(.title2.bold())
+                                if let played = reviewCard.played { Text("In your game you played " + played + ".") }
                             }
-                        } else {
-                            Text("No positions due").font(.title3.bold())
-                            Button("Check again") { next() }
-                        }
-                        Divider()
-                        if let game = library.selected {
-                            Text("From your library").font(.headline)
-                            Text(game.title).font(.callout)
-                            Button("Train first deviation") {
-                                if let position = library.data.repertoire.deviation(in: game.game, white: white) {
-                                    card = position; gameCard = true; finished = false; feedback = ""
-                                } else { library.notice = "No deviation found at a saved position for this side." }
+                            turnControls
+                            if !feedback.isEmpty { Text(feedback).font(.callout).textSelection(.enabled) }
+                            if !moves.isEmpty {
+                                Divider()
+                                Text("Moves played").font(.headline)
+                                Text(moves.map(numbered).joined(separator: "  ")).monospacedDigit().textSelection(.enabled)
                             }
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 4)
+                    }
                 }
             }
         }.padding(22)
-            .onAppear { next() }.onChange(of: white) { next() }
+        .onAppear { start(lessons.first) }
+        .onChange(of: white) { start(lessons.first) }
+        .task(id: reply.map { fen + " " + $0 }) {
+            guard let san = reply else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(650))
+                try Task.checkCancellation()
+                let move = try ChessRules.play(san, from: fen)
+                advance(move)
+                feedback = "\(opponent) played \(move.san)."
+            } catch is CancellationError { } catch { library.error = error.localizedDescription }
+        }
     }
-    func next() {
-        card = library.data.repertoire.next(white: white)
-        feedback = ""; finished = false; gameCard = false
+
+    @ViewBuilder private var turnControls: some View {
+        if let card {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("\(player) to move").font(.headline)
+                if let suggested {
+                    Text("Play \(suggested.san)").font(.title2.bold())
+                    let from = suggested.uci.prefix(2), to = suggested.uci.dropFirst(2).prefix(2)
+                    Text("Move from \(from) to \(to). Drag the piece or click the two squares.")
+                    if reviewCard == nil, let explanation = line?.hint(at: fen) { Text(explanation).foregroundStyle(.secondary) }
+                    if card.answers.count > 1 { Text("Also in this line: " + card.answers.dropFirst().joined(separator: ", ")).font(.callout) }
+                } else {
+                    Text("Play your move from memory.")
+                    Button("Show move") {
+                        do {
+                            try library.save { $0.repertoire.reveal(card) }
+                            hinted = true
+                            missed = true
+                        } catch { library.error = error.localizedDescription }
+                    }
+                }
+            }
+        } else if reply != nil {
+            Text("\(opponent) is moving…").font(.headline)
+        } else if reviewCard != nil {
+            Text("Position complete").font(.title2.bold())
+            if repertoire.next(white: white) != nil { Button("Next due position") { nextDue() }.buttonStyle(.borderedProminent) }
+            Button("Back to opening") { start(line ?? lessons.first) }
+        } else if let line {
+            Text("Line complete").font(.title2.bold())
+            Button(guided ? "Try from memory" : "Play again") {
+                guided = false
+                start(line, variation: variation)
+            }.buttonStyle(.borderedProminent)
+            if guided { Button("Replay guided line") { start(line, variation: variation) } }
+            if variedReplies { Button("Try another reply") { start(line, variation: variation + 1) } }
+        }
+        if card != nil && reviewCard != nil { Button("Back to opening") { start(line ?? lessons.first) } }
+        if card != nil && reviewCard == nil && !moves.isEmpty { Button("Restart line") { start(line, variation: variation) } }
     }
-    func importLines() {
+
+    private func advance(_ move: GamePly) {
+        moves.append(move)
+        fen = move.fenAfter
+        hinted = false
+        missed = false
+    }
+
+    private func start(_ selection: OpeningLine?, card: OpeningCard? = nil, variation: Int = 0) {
+        line = selection
+        reviewCard = card
+        fen = card?.fen ?? selection?.startFEN ?? ChessRules.initialFEN
+        self.variation = variation
+        moves = []
+        feedback = ""
+        hinted = false
+        missed = false
+    }
+
+    private func nextDue() {
+        if let due = repertoire.next(white: white) { start(line, card: due) }
+    }
+
+    private func attempt(_ text: String) {
+        guard let card else { return }
+        do {
+            let move = try ChessRules.play(text, from: fen)
+            let correct = card.answers.contains(move.san)
+            if (!guided || reviewCard != nil) && !missed {
+                if correct { try library.save { _ = try $0.repertoire.answer(move.uci, card: card) } }
+                else {
+                    try library.save { $0.repertoire.reveal(card) }
+                    missed = true
+                }
+            }
+            guard correct else {
+                feedback = "\(move.san) is legal. Choose a move from this line and try again."
+                return
+            }
+            advance(move)
+            feedback = "You played \(move.san)."
+        } catch { feedback = error.localizedDescription }
+    }
+
+    private func importLines() {
         guard let url = library.choosePGN() else { return }
         let side = white
         library.work("Reading repertoire") {
             let text = try await Task.detached { try String(contentsOf: url, encoding: .utf8) }.value
             try Task.checkCancellation()
-            try library.save { try $0.repertoire.add(pgn: text, white: side) }
+            let before = Set(library.data.repertoire.lines(white: side).map(\.id))
+            try library.save { try $0.repertoire.add(pgn: text, white: side, name: url.deletingPathExtension().lastPathComponent) }
+            let imported = library.data.repertoire.lines(white: side)
+            if side == white, let first = imported.first(where: { !before.contains($0.id) }) { start(first) }
             library.notice = "Saved repertoire moves for " + (side ? "White." : "Black.")
-            next()
         }
-    }
-    func attempt(_ move: String, on card: OpeningCard) {
-        do {
-            var correct = false
-            try library.save { correct = try $0.repertoire.answer(move, card: card) }
-            feedback = correct ? "Correct. \(card.answers.joined(separator: ", "))" : "Outside this repertoire. Saved moves: " + card.answers.joined(separator: ", ")
-            finished = true
-        } catch { feedback = error.localizedDescription }
     }
 }
 

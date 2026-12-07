@@ -43,6 +43,7 @@ struct ReviewTests {
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CHESS_TEST_OLLAMA"] == "1"))
     func testLocalOllamaExplainsVerifiedMove() async throws {
+        try #require(await LocalOllama.shared.availability() == .ready)
         let moves = try await LocalReview.analyze(startFEN: threatened, moves: ["g8f6"], side: "black")
         let miss = try #require(moves.first)
         let text = try await LocalReview.explain(miss)
